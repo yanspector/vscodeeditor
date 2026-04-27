@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Editor with Autocomplete</title>
+
+<style>
+body {
+  background: #1e1e1e;
+  color: white;
+  font-family: monospace;
+  padding: 20px;
+}
+
+.editor-container {
+  display: flex;
+  border: 1px solid #555;
+  background: #2d2d2d;
+  height: 500px;
+  margin-top: 10px;
+}
+
+#lineNumbers {
+  background: #1e1e1e;
+  color: #858585;
+  padding: 10px;
+  text-align: right;
+  user-select: none;
+  border-right: 1px solid #555;
+  overflow: hidden;
+  font-family: monospace;
+  font-size: 14px;
+  line-height: 1.5;
+  min-width: 50px;
+  white-space: pre;
+  flex-shrink: 0;
+}
+
+#editor {
+  flex: 1;
+  height: 100%;
+  background: #2d2d2d;
+  padding: 10px;
+  outline: none;
+  overflow-y: auto;
+  white-space: pre;
+  border: none;
+  color: #d4d4d4;
+  font-family: monospace;
+  font-size: 14px;
+  resize: none;
+  line-height: 1.5;
+}
+
+#editor:focus {
+  background-position: 0 0;
+}
+
+/* Highlight colors - VS Code Style */
+.keyword { color: #569cd6; }      /* Blue - keywords */
+.function { color: #dcdcaa; }     /* Yellow - functions */
+.string { color: #ce9178; }       /* Orange - strings */
+.comment { color: #6a9955; }      /* Green - comments */
+.number { color: #b5cea8; }       /* Light green - numbers */
+.type { color: #4ec9b0; }         /* Cyan - types */
+.variable { color: #9cdcfe; }     /* Light blue - variables */
+.operator { color: #d4d4d4; }     /* White - operators */
+
+/* Autocomplete box */
+#suggestions {
+  position: fixed;
+  background: #1e1e1e;
+  border: 1px solid #555;
+  display: none;
+  max-height: 200px;
+  overflow-y: auto;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  z-index: 1000;
+  border-radius: 3px;
+}
+
+.suggestion {
+  padding: 8px 15px;
+  cursor: pointer;
+  color: #d4d4d4;
+  font-family: monospace;
+  font-size: 14px;
+}
+
+.suggestion:hover,
+.suggestion.selected {
+  background: #3e3e42;
+  color: #ffffff;
+}
+
+/* Language tabs */
+.language-tabs {
+  margin-bottom: 15px;
+  display: flex;
+  gap: 5px;
+}
+
+.language-tab {
+  padding: 8px 15px;
+  background: #444;
+  border: 1px solid #555;
+  color: white;
+  cursor: pointer;
+  border-radius: 3px;
+  font-family: monospace;
+}
+
+.language-tab.active {
+  background: #555;
+  border: 1px solid #777;
+}
+
+/* Toggle button */
+.toggle-container {
+  margin-bottom: 15px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.toggle-btn {
+  width: 50px;
+  height: 24px;
+  background: #444;
+  border: 1px solid #555;
+  border-radius: 12px;
+  cursor: pointer;
+  position: relative;
+  transition: background 0.3s;
+}
+
+.toggle-btn.active {
+  background: #569cd6;
+}
+
+.toggle-btn::after {
+  content: '';
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  background: white;
+  border-radius: 50%;
+  top: 2px;
+  left: 2px;
+  transition: left 0.3s;
+}
+
+.toggle-btn.active::after {
+  left: 28px;
+}
+
+.toggle-label {
+  color: #d4d4d4;
+  font-family: monospace;
+  font-size: 14px;
+}
+
+.copy-btn {
+  margin-left: auto;
+  padding: 8px 16px;
+  background: #444;
+  border: 1px solid #555;
+  color: #d4d4d4;
+  cursor: pointer;
+  border-radius: 3px;
+  font-family: monospace;
+  font-size: 14px;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.copy-btn:hover {
+  background: #555;
+  border-color: #777;
+}
+
+.info-text {
+  color: #858585;
+  font-family: monospace;
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+
+.info-text strong {
+  color: #d4d4d4;
+}
+</style>
+</head>
+
+<body>
+
+<h2>VS Code Editor</h2>
+<div class="toggle-container">
+  <button class="toggle-btn active" id="autocompleteToggle"></button>
+  <label class="toggle-label">Autocomplete Suggestions</label>
+  <button class="copy-btn" id="copyButton">Copy Code</button>
+</div>
+<div class="info-text">Press <strong>Tab</strong> or <strong>Enter</strong> to accept suggestions • Or <strong>click</strong> directly on a suggestion</div>
+<div class="language-tabs">
+  <button class="language-tab active" data-language="javascript">JavaScript</button>
+  <button class="language-tab" data-language="python">Python</button>
+  <button class="language-tab" data-language="java">Java</button>
+  <button class="language-tab" data-language="cpp">C++</button>
+  <button class="language-tab" data-language="csharp">C#</button>
+  <button class="language-tab" data-language="php">PHP</button>
+  <button class="language-tab" data-language="ruby">Ruby</button>
+  <button class="language-tab" data-language="go">Go</button>
+  <button class="language-tab" data-language="rust">Rust</button>
+  <button class="language-tab" data-language="typescript">TypeScript</button>
+  <button class="language-tab" data-language="swift">Swift</button>
+  <button class="language-tab" data-language="kotlin">Kotlin</button>
+  <button class="language-tab" data-language="sql">SQL</button>
+  <button class="language-tab" data-language="html">HTML</button>
+  <button class="language-tab" data-language="arduino">Arduino</button>
+</div>
+<div class="editor-container">
+  <div id="lineNumbers"></div>
+  <textarea id="editor"></textarea>
+</div>
+<div id="suggestions"></div>
+
+<script>
+const editor = document.getElementById("editor");
+const suggestionsBox = document.getElementById("suggestions");
+const languageTabs = document.querySelectorAll(".language-tab");
+const autocompleteToggle = document.getElementById("autocompleteToggle");
+const copyButton = document.getElementById("copyButton");
+
+let currentLanguage = "javascript";
+let autocompleteEnabled = true;
+
+// 📚 Comprehensive Language-specific rules
+const languageRules = {
+  javascript: {
+    keywords: ["function", "const", "let", "var", "if", "else", "for", "while", "do", "switch", "case", "break", "continue", "return", "class", "extends", "new", "this", "super", "static", "async", "await", "try", "catch", "finally", "throw", "typeof", "instanceof", "delete", "void", "in", "of"],
+    functions: ["console", "log", "document", "getElementById", "querySelector", "addEventListener", "fetch", "setTimeout", "setInterval", "Array", "Object", "String", "Number", "parseInt", "parseFloat", "JSON", "Math"],
+    types: ["String", "Number", "Boolean", "Object", "Array", "null", "undefined", "true", "false"]
+  },
+  python: {
+    keywords: ["def", "class", "if", "elif", "else", "for", "while", "break", "continue", "return", "import", "from", "as", "try", "except", "finally", "raise", "with", "assert", "pass", "yield", "lambda", "and", "or", "not", "is", "in"],
+    functions: ["print", "len", "range", "open", "input", "str", "int", "float", "list", "dict", "set", "tuple", "enumerate", "zip", "map", "filter", "sorted", "sum", "min", "max"],
+    types: ["str", "int", "float", "bool", "list", "dict", "set", "tuple", "None", "True", "False"]
+  },
+  java: {
+    keywords: ["public", "private", "protected", "static", "final", "abstract", "interface", "class", "extends", "implements", "new", "this", "super", "if", "else", "for", "while", "do", "switch", "case", "break", "continue", "return", "try", "catch", "finally", "throw", "throws", "synchronized", "volatile"],
+    functions: ["System", "out", "println", "main", "String", "Integer", "Boolean", "ArrayList", "HashMap", "new"],
+    types: ["int", "float", "double", "boolean", "char", "long", "short", "byte", "String", "void", "null", "true", "false"]
+  },
+  cpp: {
+    keywords: ["void", "int", "float", "double", "char", "long", "short", "bool", "if", "else", "for", "while", "do", "switch", "case", "break", "continue", "return", "class", "struct", "union", "public", "private", "protected", "virtual", "const", "static", "typedef", "using", "namespace", "template", "try", "catch", "throw"],
+    functions: ["cout", "cin", "endl", "main", "std", "vector", "string", "printf", "scanf", "malloc", "free", "new", "delete"],
+    types: ["void", "int", "float", "double", "char", "bool", "long", "short", "unsigned", "nullptr"]
+  },
+  csharp: {
+    keywords: ["public", "private", "protected", "class", "interface", "struct", "enum", "namespace", "using", "static", "virtual", "override", "abstract", "sealed", "if", "else", "for", "foreach", "while", "do", "switch", "case", "break", "continue", "return", "try", "catch", "finally", "throw", "async", "await", "yield"],
+    functions: ["Console", "WriteLine", "ReadLine", "string", "int", "float", "bool", "List", "Dictionary", "Array", "Enumerable"],
+    types: ["int", "float", "double", "decimal", "bool", "char", "string", "long", "short", "byte", "null", "true", "false", "var"]
+  },
+  php: {
+    keywords: ["function", "class", "interface", "trait", "extends", "implements", "public", "private", "protected", "static", "final", "abstract", "const", "if", "else", "elseif", "for", "foreach", "while", "do", "switch", "case", "break", "continue", "return", "try", "catch", "throw", "namespace", "use", "goto", "yield"],
+    functions: ["echo", "print", "var_dump", "print_r", "isset", "empty", "count", "strlen", "array_merge", "implode", "explode", "str_replace", "file_get_contents", "file_put_contents"],
+    types: ["string", "int", "float", "bool", "array", "object", "null", "true", "false", "resource"]
+  },
+  ruby: {
+    keywords: ["def", "end", "class", "module", "if", "elsif", "else", "unless", "case", "when", "for", "in", "while", "until", "break", "next", "return", "begin", "rescue", "ensure", "raise", "yield", "lambda", "proc", "do", "then", "self", "super", "alias", "require", "load"],
+    functions: ["puts", "print", "p", "gets", "length", "size", "push", "pop", "shift", "unshift", "each", "map", "select", "reject", "String", "Array", "Hash", "Integer"],
+    types: ["String", "Integer", "Float", "Boolean", "Array", "Hash", "Symbol", "nil", "true", "false", "Range"]
+  },
+  go: {
+    keywords: ["func", "package", "import", "const", "var", "type", "struct", "interface", "if", "else", "for", "range", "switch", "case", "default", "break", "continue", "return", "defer", "go", "chan", "select", "map", "make", "len", "cap"],
+    functions: ["fmt", "Println", "Printf", "Sprintf", "append", "copy", "make", "len", "cap", "delete", "panic", "recover", "print", "println", "main"],
+    types: ["int", "int8", "int16", "int32", "int64", "uint", "float32", "float64", "string", "bool", "byte", "rune", "error", "interface"]
+  },
+  rust: {
+    keywords: ["fn", "let", "mut", "const", "static", "struct", "enum", "trait", "impl", "pub", "crate", "mod", "use", "as", "if", "else", "match", "for", "loop", "while", "break", "continue", "return", "unsafe", "async", "await", "move", "where", "dyn", "Box", "Option", "Result"],
+    functions: ["println", "print", "panic", "unwrap", "expect", "Some", "None", "Ok", "Err", "Vec", "String", "main"],
+    types: ["i32", "i64", "u32", "u64", "f32", "f64", "bool", "char", "str", "String", "Vec", "Option", "Result", "Never"]
+  },
+  typescript: {
+    keywords: ["function", "const", "let", "var", "if", "else", "for", "while", "do", "switch", "case", "break", "continue", "return", "class", "interface", "type", "extends", "implements", "public", "private", "protected", "readonly", "static", "abstract", "enum", "namespace", "module", "export", "import", "as", "from", "async", "await"],
+    functions: ["console", "log", "document", "getElementById", "querySelector", "Array", "Object", "String", "Number", "Promise", "async", "await"],
+    types: ["string", "number", "boolean", "any", "unknown", "void", "never", "null", "undefined", "object", "String", "Number", "Boolean", "Array"]
+  },
+  swift: {
+    keywords: ["func", "var", "let", "class", "struct", "enum", "protocol", "extension", "if", "else", "guard", "switch", "case", "for", "while", "repeat", "break", "continue", "return", "defer", "do", "try", "catch", "throw", "mutating", "private", "public", "internal", "open", "init", "deinit"],
+    functions: ["print", "String", "Array", "Dictionary", "Int", "Double", "Bool", "Optional", "main", "append"],
+    types: ["String", "Int", "Double", "Float", "Bool", "Character", "Optional", "Array", "Dictionary", "Set", "Void", "Never", "Any"]
+  },
+  kotlin: {
+    keywords: ["fun", "class", "interface", "object", "companion", "val", "var", "const", "if", "else", "when", "for", "while", "do", "break", "continue", "return", "try", "catch", "finally", "throw", "private", "public", "protected", "internal", "sealed", "abstract", "open", "override", "suspend", "inline", "reified", "infix", "operator"],
+    functions: ["println", "print", "readLine", "String", "Int", "Double", "Boolean", "Array", "List", "Map", "Set", "main"],
+    types: ["String", "Int", "Double", "Float", "Boolean", "Char", "Long", "Short", "Byte", "Unit", "Any", "Nothing", "null"]
+  },
+  sql: {
+    keywords: ["SELECT", "FROM", "WHERE", "INSERT", "INTO", "UPDATE", "DELETE", "CREATE", "TABLE", "DROP", "ALTER", "ADD", "MODIFY", "JOIN", "LEFT", "RIGHT", "INNER", "OUTER", "ON", "AND", "OR", "NOT", "LIKE", "IN", "BETWEEN", "GROUP", "BY", "ORDER", "HAVING", "DISTINCT", "LIMIT", "OFFSET", "UNION"],
+    functions: ["COUNT", "SUM", "AVG", "MAX", "MIN", "UPPER", "LOWER", "SUBSTR", "LENGTH", "ROUND", "CAST", "DATE", "NOW", "COALESCE", "CASE"],
+    types: ["INT", "VARCHAR", "CHAR", "DATE", "DATETIME", "DECIMAL", "FLOAT", "BOOLEAN", "TEXT", "BLOB", "NULL"]
+  },
+  html: {
+    keywords: ["DOCTYPE", "html", "head", "body", "title", "meta", "link", "script", "style", "div", "span", "p", "a", "img", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "table", "tr", "td", "th", "form", "input", "button", "select", "textarea", "label", "header", "footer", "nav", "section", "article", "aside", "main", "canvas", "video", "audio"],
+    functions: ["href", "src", "class", "id", "style", "onclick", "onload", "onerror", "data", "content", "name", "value", "type", "placeholder", "disabled", "required", "readonly"],
+    types: ["text", "password", "email", "number", "checkbox", "radio", "submit", "button", "file", "hidden", "color", "date", "time", "url", "tel"]
+  },
+  arduino: {
+    keywords: ["void", "int", "float", "double", "boolean", "char", "byte", "if", "else", "for", "while", "do", "switch", "case", "break", "continue", "return", "setup", "loop", "Serial", "digitalWrite", "digitalRead", "analogWrite", "analogRead"],
+    functions: ["pinMode", "digitalWrite", "digitalRead", "analogWrite", "analogRead", "Serial", "begin", "print", "println", "delay", "millis", "micros", "constrain", "map", "random"],
+    types: ["void", "int", "float", "boolean", "char", "byte", "long", "unsigned", "HIGH", "LOW", "INPUT", "OUTPUT"]
+  }
+};
+
+let currentRules = languageRules.javascript;
+let selectedSuggestionIndex = -1;
+
+// Flatten all words for autocomplete
+function getAllWords() {
+  return [
+    ...currentRules.keywords,
+    ...currentRules.functions,
+    ...currentRules.types
+  ];
+}
+
+let allWords = getAllWords();
+
+// Update line numbers
+function updateLineNumbers() {
+  const lineNumbers = document.getElementById("lineNumbers");
+  const lines = editor.value.split("\n").length;
+  let numbersList = [];
+  for (let i = 1; i <= lines; i++) {
+    numbersList.push(i);
+  }
+  lineNumbers.textContent = numbersList.join("\n");
+}
+
+// Sync scroll between editor and line numbers
+editor.addEventListener("scroll", () => {
+  const lineNumbers = document.getElementById("lineNumbers");
+  lineNumbers.scrollTop = editor.scrollTop;
+});
+
+// Update line numbers on input
+editor.addEventListener("input", updateLineNumbers);
+
+// Language tab selection
+languageTabs.forEach(tab => {
+  tab.addEventListener("click", () => {
+    languageTabs.forEach(t => t.classList.remove("active"));
+    tab.classList.add("active");
+    currentLanguage = tab.getAttribute("data-language");
+    currentRules = languageRules[currentLanguage];
+    allWords = getAllWords();
+  });
+});
+
+// Autocomplete toggle
+autocompleteToggle.addEventListener("click", () => {
+  autocompleteEnabled = !autocompleteEnabled;
+  autocompleteToggle.classList.toggle("active");
+});
+
+// Copy code button
+copyButton.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(editor.value);
+    copyButton.textContent = "Copied!";
+    setTimeout(() => {
+      copyButton.textContent = "Copy Code";
+    }, 1500);
+  } catch (err) {
+    console.error("Copy failed", err);
+    alert("Copy failed. Please copy manually.");
+  }
+});
+
+// Advanced highlight function with VS Code style colors
+function highlight(text) {
+  // First, escape HTML
+  text = text.replace(/&/g, "&amp;")
+             .replace(/</g, "&lt;")
+             .replace(/>/g, "&gt;");
+
+  // Create a pattern that captures strings, comments, and code tokens separately
+  let result = "";
+  let i = 0;
+  
+  while (i < text.length) {
+    // Handle strings
+    if (text[i] === '"' || text[i] === "'") {
+      const quote = text[i];
+      let str = quote;
+      i++;
+      while (i < text.length && text[i] !== quote) {
+        if (text[i] === "\\") {
+          str += text[i] + text[i + 1];
+          i += 2;
+        } else {
+          str += text[i];
+          i++;
+        }
+      }
+      if (i < text.length) str += text[i++];
+      result += `<span class="string">${str}</span>`;
+      continue;
+    }
+    
+    // Handle comments
+    if (text.substr(i, 2) === "//") {
+      let comment = "";
+      while (i < text.length && text[i] !== "\n") {
+        comment += text[i];
+        i++;
+      }
+      result += `<span class="comment">${comment}</span>`;
+      continue;
+    }
+    
+    if (text.substr(i, 2) === "/*") {
+      let comment = "/*";
+      i += 2;
+      while (i < text.length - 1 && text.substr(i, 2) !== "*/") {
+        comment += text[i];
+        i++;
+      }
+      comment += "*/";
+      i += 2;
+      result += `<span class="comment">${comment}</span>`;
+      continue;
+    }
+    
+    // Handle numbers
+    if (/\d/.test(text[i])) {
+      let num = "";
+      while (i < text.length && /[\d.]/.test(text[i])) {
+        num += text[i];
+        i++;
+      }
+      result += `<span class="number">${num}</span>`;
+      continue;
+    }
+    
+    // Handle words (keywords, functions, types)
+    if (/\w/.test(text[i]) || text[i] === "_") {
+      let word = "";
+      while (i < text.length && (/\w/.test(text[i]) || text[i] === "_")) {
+        word += text[i];
+        i++;
+      }
+      
+      const lowerWord = word.toLowerCase();
+      const upperWord = word.toUpperCase();
+      
+      if (currentRules.keywords.some(k => k.toLowerCase() === lowerWord)) {
+        result += `<span class="keyword">${word}</span>`;
+      } else if (currentRules.functions.some(f => f.toLowerCase() === lowerWord)) {
+        result += `<span class="function">${word}</span>`;
+      } else if (currentRules.types.some(t => t.toLowerCase() === lowerWord)) {
+        result += `<span class="type">${word}</span>`;
+      } else {
+        result += word;
+      }
+      continue;
+    }
+    
+    // Handle operators and other characters
+    if (/[+\-*/%=<>!&|^~()[\]{}:;,.]/.test(text[i])) {
+      result += `<span class="operator">${text[i]}</span>`;
+      i++;
+      continue;
+    }
+    
+    // Handle everything else (whitespace, etc)
+    result += text[i];
+    i++;
+  }
+
+  return result;
+}
+
+// Cursor position helpers
+function getCaretPosition(element) {
+  const selection = window.getSelection();
+  const range = selection.getRangeAt(0);
+  const preRange = range.cloneRange();
+  preRange.selectNodeContents(element);
+  preRange.setEnd(range.endContainer, range.endOffset);
+  return preRange.toString().length;
+}
+
+function setCaretPosition(element, pos) {
+  const selection = window.getSelection();
+  const range = document.createRange();
+  let currentPos = 0;
+
+  function walk(node) {
+    if (node.nodeType === 3) {
+      const nextPos = currentPos + node.length;
+      if (pos <= nextPos) {
+        range.setStart(node, pos - currentPos);
+        range.collapse(true);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        throw "done";
+      }
+      currentPos = nextPos;
+    } else {
+      for (let child of node.childNodes) walk(child);
+    }
+  }
+
+  try { walk(element); } catch(e) {}
+}
+
+// Get current word
+function getCurrentWord(text, pos) {
+  const left = text.slice(0, pos).match(/\b\w+$/);
+  return left ? left[0] : "";
+}
+
+// Show suggestions
+function showSuggestions(word) {
+  if (!autocompleteEnabled) {
+    suggestionsBox.style.display = "none";
+    return;
+  }
+
+  const matches = allWords.filter(w => w.startsWith(word) && w !== word);
+
+  if (matches.length === 0 || word === "") {
+    suggestionsBox.style.display = "none";
+    return;
+  }
+
+  suggestionsBox.innerHTML = "";
+  selectedSuggestionIndex = -1;
+  
+  matches.forEach((m, index) => {
+    const div = document.createElement("div");
+    div.textContent = m;
+    div.className = "suggestion";
+    div.dataset.index = index;
+    div.onclick = () => insertWord(m);
+    suggestionsBox.appendChild(div);
+  });
+
+  // Position suggestions box at cursor
+  const pos = editor.selectionStart;
+  const beforeCursor = editor.value.substring(0, pos);
+  const lines = beforeCursor.split("\n");
+  const currentLine = lines.length;
+  const lineHeight = 24; // Match line-height in CSS
+  const charWidth = 8.4; // Approximate monospace char width
+  const colPosition = lines[lines.length - 1].length;
+
+  const editorRect = editor.getBoundingClientRect();
+  suggestionsBox.style.left = (editorRect.left + colPosition * charWidth + 50) + "px";
+  suggestionsBox.style.top = (editorRect.top + currentLine * lineHeight + 10) + "px";
+  suggestionsBox.style.display = "block";
+}
+
+// Insert selected word
+function insertWord(word) {
+  const pos = editor.selectionStart;
+  let text = editor.value;
+
+  const currentWord = getCurrentWord(text, pos);
+  const start = pos - currentWord.length;
+
+  text = text.slice(0, start) + word + text.slice(pos);
+  editor.value = text;
+  
+  editor.selectionStart = editor.selectionEnd = start + word.length;
+
+  suggestionsBox.style.display = "none";
+}
+
+// Main typing handler
+editor.addEventListener("input", () => {
+  const pos = editor.selectionStart;
+  const text = editor.value;
+  const word = getCurrentWord(text, pos);
+  showSuggestions(word);
+  updateLineNumbers();
+});
+
+// Tab and Enter to accept suggestion
+editor.addEventListener("keydown", (e) => {
+  if (suggestionsBox.style.display === "block") {
+    if (e.key === "Tab" || e.key === "Enter") {
+      e.preventDefault();
+      const suggestions = suggestionsBox.querySelectorAll(".suggestion");
+      const toClick = suggestions[selectedSuggestionIndex >= 0 ? selectedSuggestionIndex : 0];
+      if (toClick) toClick.click();
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      const suggestions = Array.from(suggestionsBox.querySelectorAll(".suggestion"));
+      selectedSuggestionIndex = Math.min(selectedSuggestionIndex + 1, suggestions.length - 1);
+      updateSuggestionHighlight(suggestions);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      const suggestions = Array.from(suggestionsBox.querySelectorAll(".suggestion"));
+      selectedSuggestionIndex = Math.max(selectedSuggestionIndex - 1, -1);
+      updateSuggestionHighlight(suggestions);
+    }
+  } else if (e.key === "Tab") {
+    // Allow tab in editor when no suggestions
+    e.preventDefault();
+    const pos = editor.selectionStart;
+    editor.value = editor.value.slice(0, pos) + "\t" + editor.value.slice(pos);
+    editor.selectionStart = editor.selectionEnd = pos + 1;
+    updateLineNumbers();
+  }
+});
+
+function updateSuggestionHighlight(suggestions) {
+  suggestions.forEach((s, i) => {
+    s.classList.toggle("selected", i === selectedSuggestionIndex);
+  });
+  if (selectedSuggestionIndex >= 0) {
+    suggestions[selectedSuggestionIndex].scrollIntoView({ block: "nearest" });
+  }
+}
+</script>
+
+</body>
+</html>
